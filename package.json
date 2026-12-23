@@ -1,0 +1,22 @@
+{
+  "name": "referral-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:backend": "npm run dev --workspace @referralhub/backend",
+    "dev:full": "node scripts/dev.mjs",
+    "build": "npm run build --workspace @referralhub/frontend",
+    "preview": "npm run preview --workspace @referralhub/frontend",
+    "test": "node --test tests/*.test.js",
+    "dev:frontend": "npm run dev --workspace @referralhub/frontend"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
