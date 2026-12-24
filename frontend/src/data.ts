@@ -24,3 +24,8 @@ export function exportCsv(rows: Referral[]) {
 }
 
 
+
+export type Patient = {
+  id:string; name:string; emr:string; sex:string; dob:string; district:string; phone:string; caregiver:string;
+  caregiverPhone:string; sector:string; cell:string; village:string; sourceReferralId?:string
+}

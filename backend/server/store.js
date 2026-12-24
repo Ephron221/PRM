@@ -19,6 +19,9 @@ async function initialize() {
           'INSERT INTO referrals (id, patient_name, status, created_at, payload) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE patient_name=VALUES(patient_name), status=VALUES(status), payload=VALUES(payload)',
           [r.id,r.name,r.status,r.created,JSON.stringify(r)])
       },
+      async savePatient(p) {
+        await pool.execute('INSERT INTO patients (id,name,payload) VALUES (?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),payload=VALUES(payload)',[p.id,p.name,JSON.stringify(p)])
+      },
       async saveSettings(s) {
         await pool.execute('INSERT INTO workspace_settings (setting_key,payload) VALUES (?,?) ON DUPLICATE KEY UPDATE payload=VALUES(payload)', ['facilities',JSON.stringify(s)])
       },
@@ -37,6 +40,9 @@ async function initialize() {
       async saveReferral(r) {
         db.prepare('INSERT INTO referrals (id,patient_name,status,created_at,payload) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET patient_name=excluded.patient_name,status=excluded.status,payload=excluded.payload')
           .run(r.id,r.name,r.status,r.created,JSON.stringify(r))
+      },
+      async savePatient(p) {
+        db.prepare('INSERT INTO patients (id,name,payload) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,payload=excluded.payload').run(p.id,p.name,JSON.stringify(p))
       },
       async saveSettings(s) {
         db.prepare('INSERT INTO workspace_settings (setting_key,payload) VALUES (?,?) ON CONFLICT(setting_key) DO UPDATE SET payload=excluded.payload').run('facilities',JSON.stringify(s))

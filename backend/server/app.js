@@ -21,6 +21,23 @@ app.put('/api/referrals/:id', async (req,res) => {
   try { const db = await store(); await db.saveReferral(r); res.json({ok:true}) }
   catch { res.status(503).json({error:'Database unavailable'}) }
 })
+app.get('/api/patients', async (_req,res) => {
+  try {
+    const db = await store()
+    const rows = await db.all('SELECT payload FROM patients ORDER BY name')
+    res.json(rows.map(parsePayload))
+  } catch { res.status(503).json({error:'Database unavailable'}) }
+})
+app.put('/api/patients/:id', async (req,res) => {
+  const p = req.body
+  if (!p || p.id!==req.params.id || !/^PAT-[a-zA-Z0-9-]{5,56}$/.test(p.id) ||
+      typeof p.name!=='string' || !p.name.trim() || p.name.length>255 ||
+      typeof p.district!=='string' || !p.district.trim()) {
+    return res.status(400).json({error:'Enter a patient name and district'})
+  }
+  try { const db = await store(); await db.savePatient(p); res.json({ok:true}) }
+  catch { res.status(503).json({error:'Database unavailable'}) }
+})
 app.get('/api/facilities', async (_req,res) => {
   try {
     const db = await store()

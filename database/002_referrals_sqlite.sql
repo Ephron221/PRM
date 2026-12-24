@@ -11,3 +11,9 @@ CREATE TABLE IF NOT EXISTS workspace_settings (
   setting_key TEXT PRIMARY KEY,
   payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS patients (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  payload TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_patients_name ON patients(name);

@@ -15,6 +15,9 @@ test('workspace settings and referrals persist through the API', async () => {
     const facilities = {from:'Test Health Centre',to:'Test Hospital',province:'Test Province',district:'Test District',unit:'Test Unit'}
     assert.equal((await put('/facilities',facilities)).status,200)
     assert.deepEqual(await (await fetch(base+'/facilities')).json(),facilities)
+    const patient = {id:'PAT-12345678',name:'Synthetic Patient',sex:'Female',district:'Test District',emr:'TEST-1'}
+    assert.equal((await put('/patients/'+patient.id,patient)).status,200)
+    assert.deepEqual(await (await fetch(base+'/patients')).json(),[patient])
     const now = new Date().toISOString()
     const referral = {id:'REF-12345678',name:'Synthetic Patient',status:'Submitted',created:now,events:[{label:'Submitted',time:now}]}
     assert.equal((await put('/referrals/'+referral.id,referral)).status,200)

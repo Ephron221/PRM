@@ -2,14 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
 import { TransferDocument } from './TransferDocument'
-import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Bell, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock3, FileHeart, FileText, HeartPulse, LayoutDashboard, Menu, Plus, Search, Settings2, Stethoscope, Truck, Users, X, Download, Globe, Building2, MessageSquare, Filter, Printer, CircleHelp } from 'lucide-react'
-import { age, exportCsv, facilities, formatDate, formatTime, services, statusList, type Referral, type Status } from './data'
+import { Home } from './Home'
+import { UserGuide } from './UserGuide'
+import { PatientDirectory } from './PatientDirectory'
+import { pageFromHash, pageSlug, type Page } from './navigation'
+import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Bell, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock3, FileHeart, FileText, HeartPulse, LayoutDashboard, Menu, Plus, Search, Settings2, Stethoscope, Truck, Users, X, Download, Globe, Building2, MessageSquare, Filter, Printer, CircleHelp, RefreshCw } from 'lucide-react'
+import { age, exportCsv, facilities, formatDate, formatTime, services, statusList, type Referral, type Status, type Patient } from './data'
 import './style.css'
 
-type Page = 'Dashboard'|'Referrals'|'Transfer tracking'|'Patients'|'Feedback'|'Reports'|'Notifications'|'Settings'
 const groups: {title:string; items:{label:Page; icon:typeof Activity}[]}[] = [
-  {title:'WORKSPACE',items:[{label:'Dashboard',icon:LayoutDashboard},{label:'Referrals',icon:FileHeart},{label:'Transfer tracking',icon:Truck},{label:'Patients',icon:Users}]},
-  {title:'MANAGEMENT',items:[{label:'Feedback',icon:MessageSquare},{label:'Reports',icon:BarChart3},{label:'Notifications',icon:Bell},{label:'Settings',icon:Settings2}]}
+  {title:'WORKSPACE',items:[{label:'Home',icon:HeartPulse},{label:'Dashboard',icon:LayoutDashboard},{label:'Referrals',icon:FileHeart},{label:'Incoming referrals',icon:ArrowDownRight},{label:'Outgoing referrals',icon:ArrowUpRight},{label:'Transfer tracking',icon:Truck},{label:'Patients',icon:Users}]},
+  {title:'OPERATIONS',items:[{label:'Feedback',icon:MessageSquare},{label:'Reports',icon:BarChart3},{label:'Notifications',icon:Bell}]},
+  {title:'WORKSPACE MANAGEMENT',items:[{label:'Facilities',icon:Building2},{label:'Settings',icon:Settings2},{label:'User guide',icon:CircleHelp}]}
 ]
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 type FacilitySettings = {from:string;to:string;province:string;district:string;unit:string}
@@ -22,7 +26,9 @@ function Badge({status}:{status:string}) {
 }
 function App() {
   const [rows,setRows] = useState<Referral[]>([])
-  const [page,setPage] = useState<Page>('Dashboard')
+  const [patients,setPatients] = useState<Patient[]>([])
+  const [patientDraft,setPatientDraft] = useState<Patient|null>(null)
+  const [page,setPage] = useState<Page>(pageFromHash)
   const [modal,setModal] = useState<'new'|null>(null)
   const [editing,setEditing] = useState<Referral|null>(null)
   const [apiError,setApiError] = useState('')
@@ -34,6 +40,9 @@ function App() {
   const [filter,setFilter] = useState('All statuses')
   const [range,setRange] = useState(7)
   const [menu,setMenu] = useState(false)
+  const [searchOpen,setSearchOpen] = useState(false)
+  const [globalQuery,setGlobalQuery] = useState('')
+  const [refreshing,setRefreshing] = useState(false)
   const [notice,setNotice] = useState('')
   const [language,setLanguage] = useState(()=>localStorage.getItem('referral-language') || 'en')
   const [read,setRead] = useState(()=>localStorage.getItem('referral-read') || '')
@@ -44,12 +53,28 @@ function App() {
   useEffect(()=>{
     Promise.all([
       fetch(apiBase+'/referrals').then(r=>{if(!r.ok) throw new Error();return r.json() as Promise<Referral[]>}),
+      fetch(apiBase+'/patients').then(r=>{if(!r.ok) throw new Error();return r.json() as Promise<Patient[]>}),
       fetch(apiBase+'/facilities').then(r=>{if(!r.ok) throw new Error();return r.json() as Promise<FacilitySettings>})
-    ]).then(([records,settings])=>{
+    ]).then(([records,people,settings])=>{
       facilities[0]=settings.from; facilities[1]=settings.to
-      setFacility(settings);setRows(records);setLoaded(true)
+      setFacility(settings);setRows(records);setPatients(people);setLoaded(true)
     }).catch(()=>setApiError('The database could not be loaded. Check that the backend is running and reload.'))
   },[])
+  const refresh = async () => {
+    setRefreshing(true)
+    try {
+      const response = await fetch(apiBase+'/referrals')
+      if (!response.ok) throw new Error()
+      setRows(await response.json() as Referral[]);setApiError('');setNotice('Referrals refreshed')
+    } catch {setApiError('Could not refresh referrals. Please try again.')}
+    finally {setRefreshing(false)}
+  }
+  useEffect(()=>{
+    if (!searchOpen) return
+    const close = (e:KeyboardEvent) => {if(e.key==='Escape') setSearchOpen(false)}
+    window.addEventListener('keydown',close)
+    return ()=>window.removeEventListener('keydown',close)
+  },[searchOpen])
   const persist = async (r:Referral) => {
     setSaving(true)
     try {
@@ -57,6 +82,16 @@ function App() {
       if (!response.ok) throw new Error()
       setRows(prev=>[r,...prev.filter(x=>x.id!==r.id)]);setApiError('');return true
     } catch {setApiError('The referral could not be saved. Please try again.');return false}
+    finally {setSaving(false)}
+  }
+  const savePatient = async (p:Patient) => {
+    setSaving(true)
+    try {
+      const response=await fetch(apiBase+'/patients/'+encodeURIComponent(p.id),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)})
+      if (!response.ok) throw new Error()
+      setPatients(prev=>[p,...prev.filter(x=>x.id!==p.id)].sort((a,b)=>a.name.localeCompare(b.name)))
+      setApiError('');setNotice('Patient saved');return true
+    } catch {setApiError('Patient could not be saved.');return false}
     finally {setSaving(false)}
   }
   const saveFacilities = async (settings:FacilitySettings) => {
@@ -68,14 +103,23 @@ function App() {
   }
   useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(''),3500);return ()=>clearTimeout(t)}},[notice])
   const t = (s:string) => language === 'rw' ? (translations[s] || s) : s
-  const go = (p:Page) => {setPage(p);setQuery('');setFilter('All statuses');setLimit(10);setMenu(false);setSelected(null)}
+  const go = (p:Page) => {
+    if (window.location.hash !== '#/'+pageSlug(p)) window.history.pushState(null,'','#/'+pageSlug(p))
+    setPage(p);setQuery('');setFilter('All statuses');setLimit(10);setMenu(false);setSelected(null);setShowDocument(false)
+  }
+  useEffect(()=>{
+    const sync = () => {setPage(pageFromHash());setQuery('');setFilter('All statuses');setLimit(10);setMenu(false);setSelected(null);setShowDocument(false)}
+    window.addEventListener('popstate',sync);window.addEventListener('hashchange',sync)
+    return ()=>{window.removeEventListener('popstate',sync);window.removeEventListener('hashchange',sync)}
+  },[])
   const active = rows.find(r=>r.id===selected)
   const sorted = useMemo(()=>[...rows].sort((a,b)=>b.created.localeCompare(a.created)),[rows])
   const period = useMemo(()=> {
     const start = new Date(); start.setHours(0,0,0,0); start.setDate(start.getDate()-range+1)
     return sorted.filter(r=>new Date(r.created)>=start && r.status!=='Draft')
   },[sorted,range])
-  const filtered = sorted.filter(r=>(filter==='All statuses'||r.status===filter) && [r.id,r.name,r.service,r.type,r.status].join(' ').toLowerCase().includes(query.toLowerCase()))
+  const scoped = sorted.filter(r=>page==='Incoming referrals' ? r.status!=='Draft' : page==='Transfer tracking' ? ['Acknowledged','Departed','Arrived'].includes(r.status) : true)
+  const filtered = scoped.filter(r=>(filter==='All statuses'||r.status===filter) && [r.id,r.name,r.service,r.type,r.status].join(' ').toLowerCase().includes(query.toLowerCase()))
   const advance = async (r:Referral) => {
     const next = statusList[statusList.indexOf(r.status)+1]
     if (!next) return
@@ -84,11 +128,11 @@ function App() {
   }
   const create = async (r:Referral) => {
     if (!await persist(r)) return false
-    setEditing(null);setModal(null);setNotice(r.status==='Draft'?'Draft saved':'Referral submitted');go('Referrals');setSelected(r.id);return true
+    setEditing(null);setPatientDraft(null);setModal(null);setNotice(r.status==='Draft'?'Draft saved':'Referral submitted');go('Referrals');setSelected(r.id);return true
   }
   const beginReferral = () => {
-    if (!loaded || !facility.from || !facility.to) {go('Settings');setNotice('Configure both facilities before creating a referral');return}
-    setModal('new')
+    if (!loaded || !facility.from || !facility.to) {go('Facilities');setNotice('Configure both facilities before creating a referral');return false}
+    setPatientDraft(null);setModal('new');return true
   }
   const pending = rows.filter(r=>r.status==='Submitted')
   const unread = pending.filter(r=>!read.includes(r.id)).length
@@ -111,18 +155,18 @@ function App() {
     {menu&&<div className="mobile-scrim" onClick={()=>setMenu(false)}/>}
     <aside className={'sidebar '+(menu?'open':'')}>
       <div className="brand"><Logo/><div><b>Referral<span>Hub</span></b><small>Patient transfer system</small></div></div>
-      <div className="side-content">{groups.map(g=><div className="nav-group" key={g.title}><div className="nav-title">{g.title}</div>{g.items.map(({label,icon:Icon})=><button key={label} className={'nav-item '+(page===label?'active':'')} onClick={()=>go(label)}><Icon size={19} strokeWidth={1.8}/><span>{t(label)}</span>{label==='Notifications'&&unread>0&&<em>{unread}</em>}</button>)}</div>)}</div>
+      <div className="side-content">{groups.map(g=><div className="nav-group" key={g.title}><div className="nav-title">{g.title}</div>{g.items.map(({label,icon:Icon})=><button key={label} aria-current={page===label?'page':undefined} className={'nav-item '+(page===label?'active':'')} onClick={()=>go(label)}><Icon size={19} strokeWidth={1.8}/><span>{t(label)}</span>{label==='Notifications'&&unread>0&&<em>{unread}</em>}</button>)}</div>)}</div>
       <div className="side-bottom"><div className="facility-icon"><Building2 size={20}/></div><div><small>Referring facility</small><strong>{facility.from || 'Set up facility'}</strong></div></div>
     </aside>
     <div className="workspace min-w-0 flex-1">
       <header className="topbar"><div className="crumb"><button className="mobile-menu icon-btn" onClick={()=>setMenu(true)} aria-label="Open navigation"><Menu size={21}/></button><span>Workspace</span><ChevronRight size={15}/><strong>{t(page)}</strong></div>
-        <div className="top-actions"><span className="demo-tag">Database workspace</span><button className="language" onClick={()=>{setLanguage(language==='en'?'rw':'en');localStorage.setItem('referral-language',language==='en'?'rw':'en')}}><Globe size={17}/>{language==='en'?'EN':'RW'}<ChevronDown size={13}/></button>
+        <div className="top-actions"><button className="icon-btn" aria-label="Search workspace" onClick={()=>{setGlobalQuery('');setSearchOpen(true)}}><Search size={19}/></button><span className="demo-tag">Database workspace</span><button className="language" onClick={()=>{setLanguage(language==='en'?'rw':'en');localStorage.setItem('referral-language',language==='en'?'rw':'en')}}><Globe size={17}/>{language==='en'?'EN':'RW'}<ChevronDown size={13}/></button>
           <button className="icon-btn bell" aria-label="Notifications" onClick={()=>go('Notifications')}><Bell size={20}/>{unread>0&&<i/>}</button>
           <div className="profile"><span className="avatar"><Building2 size={18}/></span><div><strong>Referral workspace</strong><small>Facility operations</small></div></div>
         </div>
       </header>
       <main>{apiError&&<div className="error">{apiError}</div>}{!loaded&&!apiError&&<p>Loading workspace…</p>}<div className="workspace-warning">Clinical use requires completed account and facility access controls. Use synthetic records for now.</div>
-      {page==='Dashboard' ? <>
+      {page==='Home' ? <Home rows={rows} from={facility.from} to={facility.to} ready={!!(facility.from&&facility.to)} navigate={go} onNew={beginReferral} onRecord={id=>{setShowDocument(false);setSelected(id)}}/> : page==='Dashboard' ? <>
         <div className="page-heading"><div><div className="eyebrow"><span/> {t('Clinical workspace')}</div><h1>{t('Referral overview')}</h1><p>{t('Monitor patient referrals and transfer activity across your facilities.')}</p></div>
           <div className="heading-actions"><label className="select-wrap"><CalendarDays size={17}/><select value={range} onChange={e=>setRange(Number(e.target.value))}><option value={7}>Last 7 days</option><option value={14}>Last 14 days</option><option value={30}>Last 30 days</option></select><ChevronDown size={15}/></label>
           <button className="primary" onClick={beginReferral}><Plus size={19}/>{t('New referral')}</button></div>
@@ -139,21 +183,32 @@ function App() {
         <section className="card recent"><div className="section-head"><div><h2>{t('Recent referrals')}</h2><p>Latest activity from your workspace</p></div><button className="outline" onClick={()=>go('Referrals')}>View all <ArrowRight size={16}/></button></div>{table(sorted.slice(0,5),true)}</section>
       </> : <>
         <div className="page-heading"><div><div className="eyebrow"><span/> {t('Clinical workspace')}</div><h1>{t(page)}</h1><p>{pageDescriptions[page]}</p></div>
-          {page==='Referrals'&&<button className="primary" onClick={beginReferral}><Plus size={18}/>{t('New referral')}</button>}
+          {['Referrals','Outgoing referrals'].includes(page)&&<button className="primary" onClick={beginReferral}><Plus size={18}/>{t('New referral')}</button>}
           {page==='Reports'&&<button className="primary" onClick={()=>exportCsv(period)}><Download size={18}/>Export CSV</button>}
         </div>
-        {(page==='Referrals'||page==='Transfer tracking')&&<section className="card list-card"><div className="toolbar"><label className="search"><Search size={18}/><input placeholder="Search reference, patient or service" value={query} onChange={e=>{setQuery(e.target.value);setLimit(10)}}/></label><label className="select-wrap"><Filter size={16}/><select value={filter} onChange={e=>setFilter(e.target.value)}><option>All statuses</option>{[...statusList,'Draft'].map(s=><option key={s}>{s}</option>)}</select><ChevronDown size={14}/></label></div>
+        {(['Incoming referrals','Outgoing referrals','Transfer tracking'] as Page[]).includes(page)&&<div className="queue-summary">
+          {(page==='Incoming referrals'?['Submitted','Acknowledged','Arrived','Completed']:page==='Outgoing referrals'?['Draft','Submitted','Departed','Completed']:['Acknowledged','Departed','Arrived']).map(status=><button key={status} className={'queue-chip '+(filter===status?'chosen':'')} onClick={()=>setFilter(filter===status?'All statuses':status)}><span>{status}</span><b>{scoped.filter(r=>r.status===status).length}</b></button>)}
+        </div>}
+        {(['Referrals','Incoming referrals','Outgoing referrals','Transfer tracking'] as Page[]).includes(page)&&<section className="card list-card"><div className="toolbar"><label className="search"><Search size={18}/><input placeholder="Search reference, patient or service" value={query} onChange={e=>{setQuery(e.target.value);setLimit(10)}}/></label><label className="select-wrap"><Filter size={16}/><select value={filter} onChange={e=>setFilter(e.target.value)}><option>All statuses</option>{[...statusList,'Draft'].map(s=><option key={s}>{s}</option>)}</select><ChevronDown size={14}/></label><button className="icon-btn" aria-label="Refresh referrals" disabled={refreshing} onClick={refresh}><RefreshCw size={17} className={refreshing?'spin':''}/></button></div>
           {table(filtered.slice(0,limit))}<div className="list-footer">Showing {Math.min(limit,filtered.length)} of {filtered.length} <button className="outline" disabled={limit>=filtered.length} onClick={()=>setLimit(limit+10)}>Load more</button></div></section>}
-        {page==='Patients'&&<section className="card list-card"><div className="toolbar"><label className="search"><Search size={18}/><input placeholder="Search patients" value={query} onChange={e=>setQuery(e.target.value)}/></label></div><div className="table-scroll"><table><thead><tr><th>Patient</th><th>EMR ID</th><th>Age</th><th>District</th><th>Referral</th></tr></thead><tbody>{Array.from(new Map(sorted.map(r=>[r.emr||r.id,r])).values()).filter(r=>r.name.toLowerCase().includes(query.toLowerCase())).map(r=><tr key={r.id}><td>{r.name}</td><td>{r.emr||'—'}</td><td>{age(r.dob)||'—'}</td><td>{r.district}</td><td><button className="link" onClick={()=>setSelected(r.id)}>{r.id}</button></td></tr>)}</tbody></table></div></section>}
+        {page==='Facilities'&&<section className="card padded"><h2>Facility directory</h2><p>Maintain the two facilities used on transfer forms.</p><FacilityEditor key={JSON.stringify(facility)} value={facility} onSave={saveFacilities}/></section>}
+        {page==='User guide'&&<UserGuide navigate={go}/>}
+        {page==='Patients'&&<PatientDirectory patients={patients} referrals={rows} saving={saving} onSave={savePatient} onRefer={p=>{if(beginReferral()) setPatientDraft(p)}}/>}
         {page==='Feedback'&&<section className="card padded"><h2>Hospital feedback</h2>{sorted.filter(r=>r.feedback||r.status==='Arrived').map(r=><div className="item-row" key={r.id}><div><button className="link" onClick={()=>setSelected(r.id)}>{r.id}</button><p>{r.feedback||'Awaiting feedback'}</p></div><Badge status={r.status}/></div>)}</section>}
         {page==='Notifications'&&<section className="card padded"><div className="section-head"><h2>Referral notifications</h2><button className="outline" onClick={()=>{const ids=pending.map(r=>r.id).join(',');setRead(ids);localStorage.setItem('referral-read',ids);setNotice('Notifications marked as read')}}>Mark all read</button></div>{pending.map(r=><div className="item-row" key={r.id}><div><strong>Referral awaiting acknowledgement</strong><p>{r.id} · {formatDate(r.created)}</p></div><button className="outline" onClick={()=>setSelected(r.id)}>Review</button></div>)}{!pending.length&&<p>No new notifications.</p>}</section>}
         {page==='Reports'&&<section className="card padded"><div className="section-head"><div><h2>Referral report</h2><p>Summary for the selected period</p></div><label className="select-wrap"><CalendarDays size={16}/><select value={range} onChange={e=>setRange(+e.target.value)}><option value={7}>Last 7 days</option><option value={14}>Last 14 days</option><option value={30}>Last 30 days</option></select></label></div><Trend counts={counts} days={dayLabels}/>{table(period)}</section>}
-        {page==='Settings'&&<section className="card padded"><h2>Workspace settings</h2><div className="item-row"><div><strong>Interface language</strong><p>Choose your preferred language.</p></div><select className="plain-select" value={language} onChange={e=>{setLanguage(e.target.value);localStorage.setItem('referral-language',e.target.value)}}><option value="en">English</option><option value="rw">Kinyarwanda</option></select></div><FacilityEditor key={JSON.stringify(facility)} value={facility} onSave={saveFacilities}/></section>}
+        {page==='Settings'&&<section className="card padded"><h2>Workspace settings</h2><div className="item-row"><div><strong>Interface language</strong><p>Choose your preferred language.</p></div><select className="plain-select" value={language} onChange={e=>{setLanguage(e.target.value);localStorage.setItem('referral-language',e.target.value)}}><option value="en">English</option><option value="rw">Kinyarwanda</option></select></div><div className="item-row"><div><strong>Facility details</strong><p>Manage the referring and receiving facilities.</p></div><button className="outline" onClick={()=>go('Facilities')}>Open facilities <ArrowRight size={15}/></button></div></section>}
       </>}
       <footer><span>ReferralHub · Patient transfer workspace</span><span>Database workspace</span></footer>
       </main>
     </div>
-    {(modal==='new'||editing)&&<ReferralForm facility={facility} initial={editing} onClose={()=>{setModal(null);setEditing(null)}} onSave={create}/>}
+    {searchOpen&&<div className="overlay" onMouseDown={()=>setSearchOpen(false)}><div className="dialog search-dialog" role="dialog" aria-modal="true" aria-label="Search workspace" onMouseDown={e=>e.stopPropagation()}>
+      <div className="dialog-head"><div><div className="eyebrow"><span/> Workspace</div><h2>Search referrals</h2></div><button className="icon-btn" aria-label="Close search" onClick={()=>setSearchOpen(false)}><X size={20}/></button></div>
+      <div className="dialog-body"><label className="search global-search"><Search size={18}/><input autoFocus value={globalQuery} onChange={e=>setGlobalQuery(e.target.value)} placeholder="Reference, patient or service"/></label>
+      {globalQuery.trim() ? <div className="search-results">{sorted.filter(r=>[r.id,r.name,r.service].join(' ').toLowerCase().includes(globalQuery.trim().toLowerCase())).slice(0,12).map(r=><button className="activity-row" key={r.id} onClick={()=>{setSearchOpen(false);setSelected(r.id)}}><span className="activity-dot"><FileHeart size={16}/></span><span><strong>{r.name}</strong><small>{r.id}</small></span><Badge status={r.status}/></button>)}
+      {!sorted.some(r=>[r.id,r.name,r.service].join(' ').toLowerCase().includes(globalQuery.trim().toLowerCase()))&&<p>No matching referrals.</p>}</div> : <p className="search-hint">Enter a reference, patient name or receiving service.</p>}</div>
+    </div></div>}
+    {(modal==='new'||editing)&&<ReferralForm facility={facility} initial={editing} patient={patientDraft} patients={patients} onClose={()=>{setModal(null);setEditing(null);setPatientDraft(null)}} onSave={create}/>}
     {active&&createPortal(<TransferDocument record={active}/>,document.body)}
     {active&&showDocument&&<div className="overlay document-overlay"><div className="dialog document-dialog"><div className="dialog-head"><div><div className="eyebrow"><span/> Transfer document</div><h2>External transfer form</h2></div><button className="icon-btn" onClick={()=>setShowDocument(false)} aria-label="Close preview"><X size={20}/></button></div><div className="dialog-body document-preview"><TransferDocument record={active}/></div><div className="dialog-actions"><button className="outline" onClick={()=>setShowDocument(false)}>Back to record</button><button className="primary" onClick={()=>window.print()}><Printer size={16}/>Print / Save PDF</button></div></div></div>}
     {active&&<div className="overlay" onMouseDown={()=>{setSelected(null);setFeedback('')}}><div className="dialog detail" onMouseDown={e=>e.stopPropagation()}>
@@ -169,7 +224,11 @@ function App() {
   </div>
 }
 
-const pageDescriptions: Record<Exclude<Page,'Dashboard'>,string> = {
+const pageDescriptions: Record<Exclude<Page,'Dashboard'|'Home'>,string> = {
+  'Incoming referrals':'Review submitted referrals received by the hospital.',
+  'Outgoing referrals':'Manage referrals and drafts from the referring facility.',
+  Facilities:'Maintain facility information for transfer documents.',
+  'User guide':'Follow the referral workflow from setup to completion.',
   Referrals:'Create, review and manage patient referral records.',
   'Transfer tracking':'Follow the progress of each patient transfer.',
   Patients:'Browse patient information associated with referrals.',
@@ -219,9 +278,13 @@ const extraFields = [
   ['sector','Sector','text'],['cell','Cell','text'],['village','Village','text'],['caregiverPhone','Caregiver telephone','tel'],
   ['disabilityType','Disability description','text']
 ]
-function ReferralForm({onClose,onSave,initial,facility}:{onClose:()=>void;onSave:(r:Referral)=>Promise<boolean>;initial:Referral|null;facility:FacilitySettings}) {
+function patientFields(p:Patient):Record<string,string> {
+  return {patientId:p.id,name:p.name,emr:p.emr,sex:p.sex,dob:p.dob,district:p.district,phone:p.phone,caregiver:p.caregiver,
+    caregiverPhone:p.caregiverPhone,sector:p.sector,cell:p.cell,village:p.village}
+}
+function ReferralForm({onClose,onSave,initial,facility,patient,patients}:{onClose:()=>void;onSave:(r:Referral)=>Promise<boolean>;initial:Referral|null;facility:FacilitySettings;patient:Patient|null;patients:Patient[]}) {
   const [step,setStep] = useState(0)
-  const [form,setForm] = useState<Record<string,string>>({name:'',emr:'',sex:'',dob:'',district:'',phone:'',caregiver:'',type:'Non-emergency',service:services[0],transport:'Not applicable',reason:'',findings:'',presentation:'',diagnosis:'',notes:'',disability:'Not recorded',labs:'No results available',...initial?.details,...(initial?{name:initial.name,emr:initial.emr,sex:initial.sex,dob:initial.dob,district:initial.district,phone:initial.phone,caregiver:initial.caregiver,type:initial.type,service:initial.service,transport:initial.transport,reason:initial.reason,findings:initial.findings,presentation:initial.presentation,diagnosis:initial.diagnosis,notes:initial.notes}:{})})
+  const [form,setForm] = useState<Record<string,string>>({name:'',emr:'',sex:'',dob:'',district:'',phone:'',caregiver:'',type:'Non-emergency',service:services[0],transport:'Not applicable',reason:'',findings:'',presentation:'',diagnosis:'',notes:'',disability:'Not recorded',labs:'No results available',...(patient?patientFields(patient):{}),...initial?.details,...(initial?{name:initial.name,emr:initial.emr,sex:initial.sex,dob:initial.dob,district:initial.district,phone:initial.phone,caregiver:initial.caregiver,type:initial.type,service:initial.service,transport:initial.transport,reason:initial.reason,findings:initial.findings,presentation:initial.presentation,diagnosis:initial.diagnosis,notes:initial.notes}:{})})
   const [error,setError] = useState('')
   const [saving,setSaving] = useState(false)
   const [treatments,setTreatments] = useState<Record<string,string>[]>(()=>{ const entries:Record<string,string>[] = []; for (const [k,v] of Object.entries(initial?.details || {})) { const m=k.match(/^Treatment (\d+) (.+)$/); if(m){const i=Number(m[1])-1; entries[i] = {...entries[i],[m[2]]:v}}} return entries.filter(Boolean) })
@@ -253,7 +316,8 @@ function ReferralForm({onClose,onSave,initial,facility}:{onClose:()=>void;onSave
     <div className="steps">{titles.map((s,i)=><button key={s} className={step===i?'current':''} onClick={()=>{setStep(i);setError('')}}><b>{i+1}</b>{s}</button>)}</div>
     <div className="dialog-body">
       {error&&<div className="error">{error}</div>}
-      {step===0&&<><h3>Patient information</h3><p className="muted">Enter the patient’s available identification details.</p><div className="form-grid">{input('name','Patient full name','text',true)}{input('emr','EMR ID')}{input('dob','Date of birth','date')}{form.dob?<div className="field"><span>Calculated age</span><strong>{age(form.dob)} years</strong></div>:input('ageYears','Age in years if date of birth is unknown','number')}{select('sex','Sex *',['','Female','Male','Other'])}{input('phone','Telephone','tel')}{input('district','District','text',true)}{input('caregiver','Caregiver name')}{fields(['caregiverPhone','sector','cell','village'])}</div></>}
+      {step===0&&<><h3>Patient information</h3>
+        {!initial&&patients.length>0&&<label className="field patient-picker"><span>Choose a registered patient</span><select value={form.patientId||''} onChange={e=>{const p=patients.find(x=>x.id===e.target.value);if(p) setForm(f=>({...f,...patientFields(p)}));else setForm(f=>({...f,patientId:''}))}}><option value="">Enter patient details manually</option>{patients.map(p=><option key={p.id} value={p.id}>{p.name}{p.emr?' · '+p.emr:''}</option>)}</select></label>}<p className="muted">Enter the patient’s available identification details.</p><div className="form-grid">{input('name','Patient full name','text',true)}{input('emr','EMR ID')}{input('dob','Date of birth','date')}{form.dob?<div className="field"><span>Calculated age</span><strong>{age(form.dob)} years</strong></div>:input('ageYears','Age in years if date of birth is unknown','number')}{select('sex','Sex *',['','Female','Male','Other'])}{input('phone','Telephone','tel')}{input('district','District','text',true)}{input('caregiver','Caregiver name')}{fields(['caregiverPhone','sector','cell','village'])}</div></>}
       {step===1&&<><h3>Transfer information</h3><div className="form-grid"><div className="field"><span>Referring facility</span><strong>{initial?.from || facility.from}</strong></div><div className="field"><span>Receiving facility</span><strong>{initial?.to || facility.to}</strong></div>{select('type','Transfer type',['Emergency','Non-emergency','Follow-up'])}{select('service','Receiving service',services)}{select('transport','Transportation',['Ambulance','Private vehicle','Other','Not applicable'])}{form.transport==='Other'&&input('transportOther','Other transportation')}{fields(['admission','decision','calling','clinician','clinicianSpecialty','clinicianPhone','ambulanceCalled','departure','ambulanceArrival','delay'])}{area('reason','Reason for transfer *')}</div>{form.type==='Emergency'&&<div className="warning">Emergency transfers require immediate telephone communication and ambulance activation as appropriate.</div>}</>}
       {step===2&&<><h3>Clinical information</h3><div className="form-grid">{area('findings','Significant findings')}{area('presentation','Clinical presentation')}{area('diagnosis','Documented diagnosis')}{select('disability','Disability status',['Not recorded','Yes','No'])}{form.disability==='Yes'&&fields(['disabilityType'])}</div><div className="section-head"><h3>Procedures and treatments</h3><button className="outline" onClick={()=>setTreatments([...treatments,{}])}><Plus size={16}/>Add entry</button></div>
         {treatments.map((tr,i)=><div className="form-grid treatment" key={i}>{['Type','Description','Medication','Dosage','Time','Notes'].map(k=><label className="field" key={k}><span>{k}</span>{k==='Type'?<select value={tr[k]||'Procedure'} onChange={e=>setTreatments(treatments.map((v,j)=>j===i?{...v,[k]:e.target.value}:v))}>{['Procedure','Treatment','Prescription'].map(v=><option key={v}>{v}</option>)}</select>:<input value={tr[k]||''} onChange={e=>setTreatments(treatments.map((v,j)=>j===i?{...v,[k]:e.target.value}:v))}/>}</label>)}<button className="outline" onClick={()=>setTreatments(treatments.filter((_,j)=>j!==i))}>Remove entry</button></div>)}</>}
