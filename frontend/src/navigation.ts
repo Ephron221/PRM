@@ -1,4 +1,4 @@
-export const pages = ['Home','Dashboard','Referrals','Incoming referrals','Outgoing referrals','Transfer tracking','Patients','Feedback','Reports','Notifications','Facilities','Settings','User guide'] as const
+export const pages = ['Home','Dashboard','Referrals','Incoming referrals','Outgoing referrals','Transfer tracking','Patients','Feedback','Reports','Notifications','Facilities','Users','Audit logs','Settings','User guide'] as const
 export type Page = typeof pages[number]
 export const pageSlug = (page:Page) => page.toLowerCase().replaceAll(' ','-')
 export function pageFromHash():Page {

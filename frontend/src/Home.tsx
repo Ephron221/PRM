@@ -2,9 +2,11 @@ import React from 'react'
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Building2, ClipboardList, FileHeart, Hospital, Plus, Settings2, Truck, Activity, Clock3, CheckCircle2, BookOpen } from 'lucide-react'
 import { formatDate, formatTime, type Referral } from './data'
 import type { Page } from './navigation'
+import type { User } from './Login'
 
 type Props = {
   rows: Referral[]; from:string; to:string; ready:boolean
+  role:User['role']
   navigate:(page:Page)=>void; onNew:()=>void; onRecord:(id:string)=>void
 }
 function TransferIllustration() {
@@ -43,14 +45,15 @@ function TransferIllustration() {
     </g>
   </svg>
 }
-export function Home({rows,from,to,ready,navigate,onNew,onRecord}:Props) {
+export function Home({rows,from,to,ready,role,navigate,onNew,onRecord}:Props) {
   const pending=rows.filter(r=>r.status==='Submitted').length
   const active=rows.filter(r=>['Acknowledged','Departed'].includes(r.status)).length
   const arrived=rows.filter(r=>['Arrived','Completed'].includes(r.status)).length
-  const latest=rows.flatMap(r=>r.events.map(e=>({...e,id:r.id}))).sort((a,b)=>b.time.localeCompare(a.time)).slice(0,4)
+  const latest=rows.flatMap(r=>(Array.isArray(r.events)?r.events:[]).map(e=>({...e,id:r.id}))).sort((a,b)=>b.time.localeCompare(a.time)).slice(0,4)
+  const canRefer=role==='ADMIN'||role==='HEALTH_CENTRE'
   const actions = [
-    {title:'Incoming referrals',desc:'Review referrals sent to the hospital.',icon:ArrowDownLeft,page:'Incoming referrals' as Page},
-    {title:'Outgoing referrals',desc:'Manage submissions and drafts.',icon:ArrowUpRight,page:'Outgoing referrals' as Page},
+    ...(role!=='HEALTH_CENTRE'?[{title:'Incoming referrals',desc:'Review referrals sent to the hospital.',icon:ArrowDownLeft,page:'Incoming referrals' as Page}]:[]),
+    ...(role!=='DISTRICT_HOSPITAL'?[{title:'Outgoing referrals',desc:'Manage submissions and drafts.',icon:ArrowUpRight,page:'Outgoing referrals' as Page}]:[]),
     {title:'Transfer tracking',desc:'Follow departure and arrival events.',icon:Truck,page:'Transfer tracking' as Page},
     {title:'Reports',desc:'Explore activity and export summaries.',icon:ClipboardList,page:'Reports' as Page}
   ]
@@ -59,12 +62,12 @@ export function Home({rows,from,to,ready,navigate,onNew,onRecord}:Props) {
       <div className="hero-copy"><div className="eyebrow"><span/> ReferralHub workspace</div>
         <h1>Patient transfer<br/>workspace</h1>
         <p>Coordinate referrals between health centres and district hospitals, from submission through arrival and feedback.</p>
-        <div className="hero-actions"><button className="primary" onClick={onNew}><Plus size={18}/>New referral</button><button className="outline" onClick={()=>navigate('Incoming referrals')}>View incoming <ArrowRight size={16}/></button></div>
+        <div className="hero-actions">{canRefer&&<button className="primary" onClick={onNew}><Plus size={18}/>New referral</button>}<button className="outline" onClick={()=>navigate(role==='HEALTH_CENTRE'?'Outgoing referrals':'Incoming referrals')}>{role==='HEALTH_CENTRE'?'View outgoing':'View incoming'} <ArrowRight size={16}/></button></div>
       </div>
       <div className="hero-art"><TransferIllustration/></div>
     </section>
     <div className="home-metrics">
-      {[{label:'All referrals',n:rows.length,icon:FileHeart,page:'Referrals' as Page},{label:'Awaiting review',n:pending,icon:Clock3,page:'Incoming referrals' as Page},{label:'In transfer',n:active,icon:Truck,page:'Transfer tracking' as Page},{label:'Arrived or completed',n:arrived,icon:CheckCircle2,page:'Dashboard' as Page}].map(({label,n,icon:Icon,page})=><button className="home-metric card" key={label} onClick={()=>navigate(page)}><span className="metric-symbol"><Icon size={20}/></span><span><strong>{n}</strong><small>{label}</small></span><ArrowRight size={15} className="metric-arrow"/></button>)}
+      {[{label:'All referrals',n:rows.length,icon:FileHeart,page:(role==='DISTRICT_HOSPITAL'?'Incoming referrals':'Referrals') as Page},{label:role==='HEALTH_CENTRE'?'Awaiting response':'Awaiting acknowledgement',n:pending,icon:Clock3,page:(role==='HEALTH_CENTRE'?'Outgoing referrals':'Incoming referrals') as Page},{label:'In transfer',n:active,icon:Truck,page:'Transfer tracking' as Page},{label:'Arrived or completed',n:arrived,icon:CheckCircle2,page:'Dashboard' as Page}].map(({label,n,icon:Icon,page})=><button className="home-metric card" key={label} onClick={()=>navigate(page)}><span className="metric-symbol"><Icon size={20}/></span><span><strong>{n}</strong><small>{label}</small></span><ArrowRight size={15} className="metric-arrow"/></button>)}
     </div>
     <section className="home-section"><div className="section-head"><div><div className="eyebrow"><span/> Quick access</div><h2>Workspace actions</h2></div></div>
       <div className="action-grid">{actions.map(({title,desc,icon:Icon,page})=><button className="action-card card" key={title} onClick={()=>navigate(page)}><span className="action-icon"><Icon size={22}/></span><ArrowUpRight size={17} className="action-arrow"/><strong>{title}</strong><small>{desc}</small></button>)}</div>
@@ -76,7 +79,7 @@ export function Home({rows,from,to,ready,navigate,onNew,onRecord}:Props) {
       <section className="card home-facilities"><div className="section-head"><div><h2>Facility workspace</h2><p>Referral endpoints</p></div><Building2 size={19}/></div>
         <div className="facility-line"><span><Building2 size={19}/></span><div><small>Referring facility</small><strong>{from || 'Not configured'}</strong></div></div>
         <div className="facility-line"><span><Hospital size={19}/></span><div><small>Receiving hospital</small><strong>{to || 'Not configured'}</strong></div></div>
-        <button className="outline" onClick={()=>navigate('Facilities')}><Settings2 size={15}/>{ready?'Manage facilities':'Set up facilities'}</button>
+        {role==='ADMIN'?<button className="outline" onClick={()=>navigate('Facilities')}><Settings2 size={15}/>{ready?'Manage facilities':'Set up facilities'}</button>:<p className="muted">Facility settings are managed by a system administrator.</p>}
         <button className="text-action" onClick={()=>navigate('User guide')}><BookOpen size={15}/>Open user guide <ArrowRight size={14}/></button>
       </section>
     </div>

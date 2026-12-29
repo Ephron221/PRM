@@ -1,13 +1,13 @@
-export type Status = 'Submitted' | 'Acknowledged' | 'Departed' | 'Arrived' | 'Completed' | 'Draft'
+export type Status = 'Submitted' | 'Acknowledged' | 'Departed' | 'Arrived' | 'Completed' | 'Cancelled' | 'Draft'
 export type Referral = {
-  id: string; name: string; emr: string; sex: string; dob: string; district: string;
+  id: string; name: string; fromFacilityId:string; toFacilityId:string; emr: string; sex: string; dob: string; district: string;
   from: string; to: string; service: string; type: 'Emergency' | 'Non-emergency' | 'Follow-up';
   status: Status; created: string; reason: string; findings: string; presentation: string;
   diagnosis: string; transport: string; phone: string; caregiver: string; notes: string;
-  events: { label: string; time: string }[]; feedback?: string; details?: Record<string,string>;
+  events: { label: string; time: string; reason?:string }[]; feedback?: string; cancellationReason?:string; details?: Record<string,string>;
 }
 export const facilities = ['', '']
-export const statusList: Status[] = ['Submitted','Acknowledged','Departed','Arrived','Completed']
+export const statusList: Status[] = ['Submitted','Acknowledged','Departed','Arrived','Completed','Cancelled']
 export const services = ['Emergency care','Internal medicine','Pediatrics','Maternity','Surgery','Outpatient']
 export function age(dob: string) {
   if (!dob) return ''
@@ -27,5 +27,5 @@ export function exportCsv(rows: Referral[]) {
 
 export type Patient = {
   id:string; name:string; emr:string; sex:string; dob:string; district:string; phone:string; caregiver:string;
-  caregiverPhone:string; sector:string; cell:string; village:string; sourceReferralId?:string
+  caregiverPhone:string; sector:string; cell:string; village:string; facilityId:string; sourceReferralId?:string
 }

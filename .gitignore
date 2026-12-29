@@ -6,3 +6,4 @@ dist/
 .vercel/
 backend/data/
 tmp/pdfs/
+backend/initial-admin.txt

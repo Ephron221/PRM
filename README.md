@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the Vite URL, usually http://localhost:5173. The command starts the frontend and backend together. The local SQLite database is created in `backend/data/` on first use. Records and facility settings persist across restarts.
+Open the Vite URL, usually http://localhost:5173. The command starts the frontend and backend together. The backend reads `backend/.env`. The database URL stays on the server, and a local SQLite database is used when no URL is set. Records and facility settings persist across restarts.
 
 Open **Facilities** and enter the referring facility, receiving hospital, province, district and unit. Save the details, then select **New referral**. Open a record and choose **View transfer form** to preview the document or print it to PDF.
 
@@ -26,9 +26,15 @@ The home page provides shortcuts to incoming and outgoing referrals, tracking an
 - `database/` contains SQLite and MySQL schema definitions.
 - `tests/` contains API, frontend and data tests.
 
+## Sign in and roles
+
+The sign-in page uses server sessions stored in the database. Passwords are hashed with scrypt. Roles are **System administrator**, **Health centre staff** and **District hospital staff**. API routes enforce role and facility checks.
+
+A first administrator account has been created for the configured database. Its one-time credentials are in the git-ignored file `backend/initial-admin.txt`. Sign in and change the generated password in Settings. Create staff accounts from **Users**, assigning the health centre or hospital facility ID configured in Facilities.
+
 ## Database
 
-Local development defaults to SQLite. To use MySQL/TiDB, provide `DATABASE_URL` in `backend/.env` and apply `database/002_referrals_mysql.sql` and `database/003_patients_mysql.sql` to the intended database. The older `001_demo_referrals.sql` is a legacy schema and is unused by the current application. No live MySQL connection has been verified.
+Local development defaults to SQLite. The configured MySQL/TiDB connection uses TLS. Fresh MySQL databases need `database/002_referrals_mysql.sql` and `database/003_patients_mysql.sql`. Existing databases that used the older schema should apply `database/004_auth_scope_migration.sql` after backing up data. The older `001_demo_referrals.sql` is unused. Database connectivity and schema setup were verified during this session.
 
 ## Verification
 
@@ -41,8 +47,10 @@ Tests use an in-memory SQLite database and synthetic records.
 
 ## Vercel
 
-The frontend and backend have separate Vercel configurations. The backend requires a MySQL/TiDB connection and the MySQL schema. The frontend can route API requests through a rewrite to the backend using `frontend/vercel.split.example.json` as the configuration template.
+The frontend and backend have separate Vercel configurations. The backend requires a MySQL/TiDB connection and the MySQL schema. Set `VITE_API_BASE_URL` on the frontend to the backend API origin ending in `/api` (for example, `https://your-api.vercel.app/api`). Set the backend `APP_ORIGINS` to the exact frontend origin. For different Vercel origins, set `COOKIE_SAME_SITE=none`; the backend adds `Secure` to that cookie setting. Keep `strict` for the local same-origin Vite proxy. All frontend pages use the shared API base setting.
+
+The optional `frontend/vercel.split.example.json` rewrite is an alternative to `VITE_API_BASE_URL`; configure one approach and replace the placeholder backend hostname before deploying.
 
 ## Clinical deployment limitation
 
-The current application has no authenticated accounts or facility-based access controls. It also lacks a complete audit trail and institutional clinical validation. **Do not enter real patient information or publicly deploy this API for clinical use.** These requirements must be completed and reviewed before a clinical rollout. The QR code contains the transfer reference only.
+Authentication and the initial role checks are implemented. A complete audit trail, approved clinical workflows and institutional review remain outstanding. **Do not enter real patient information or publicly deploy this API for clinical use** until security and clinical teams review the deployment. The QR code contains the transfer reference only.
