@@ -139,6 +139,14 @@ app.put('/api/referrals/:id',allow('ADMIN','HEALTH_CENTRE','DISTRICT_HOSPITAL'),
         if(JSON.stringify(oldDetails)!==JSON.stringify(nextDetails)) return res.status(403).json({error:'Health centre users may only record the departure event'})
       }
     }
+    if(role==='ADMIN'){
+      const settingsRows=await db.all('SELECT payload FROM workspace_settings WHERE setting_key=?',['facilities']),settings=settingsRows[0]?parsePayload(settingsRows[0]):{}
+      const sources=Array.isArray(settings.healthCentres)&&settings.healthCentres.length?settings.healthCentres:[{id:settings.fromFacilityId,name:settings.from}]
+      const destinations=Array.isArray(settings.receivingFacilities)&&settings.receivingFacilities.length?settings.receivingFacilities:[{id:settings.toFacilityId,name:settings.to}]
+      const sourceValid=sources.some(item=>item?.id===r.fromFacilityId&&item?.name===r.from)||(existing&&existing.fromFacilityId===r.fromFacilityId&&existing.from===r.from)
+      const destinationValid=destinations.some(item=>item?.id===r.toFacilityId&&item?.name===r.to)||(existing&&existing.toFacilityId===r.toFacilityId&&existing.to===r.to)
+      if(!sourceValid||!destinationValid)return res.status(400).json({error:'Choose registered referring and receiving facilities'})
+    }
     if(role==='DISTRICT_HOSPITAL'&&(r.toFacilityId!==facilityId||!existing||existing.toFacilityId!==facilityId||!((existing.status==='Submitted'&&r.status==='Acknowledged')||(existing.status==='Departed'&&r.status==='Arrived')||(existing.status==='Arrived'&&r.status==='Completed')||r.status===existing.status))) return res.status(403).json({error:'This referral is outside your facility permissions'})
     if(role==='DISTRICT_HOSPITAL'&&existing){
       const protectedKeys=['id','name','emr','sex','dob','district','from','to','fromFacilityId','toFacilityId','service','type','created','reason','findings','presentation','diagnosis','transport','phone','caregiver','notes']
@@ -202,6 +210,95 @@ app.delete('/api/patients/:id',allow('ADMIN'),async(req,res)=>{
 app.get('/api/facilities',allow(),async(_req,res)=>{
   try{const db=await dbStore(),rows=await db.all('SELECT payload FROM workspace_settings WHERE setting_key=?',['facilities']);res.json(rows.length?parsePayload(rows[0]):{from:'',to:'',province:'',district:'',unit:''})}
   catch(error){databaseFailure('read facilities',error,res)}
+})
+app.post('/api/facilities/registry',allow('ADMIN'),async(req,res)=>{
+  const type=req.body?.type,name=typeof req.body?.name==='string'?req.body.name.trim():''
+  if(!['HEALTH_CENTRE','DISTRICT_HOSPITAL'].includes(type)||!name||name.length>255)return res.status(400).json({error:'Choose a facility type and enter a name up to 255 characters'})
+  try{
+    const db=await dbStore(),rows=await db.all('SELECT payload FROM workspace_settings WHERE setting_key=?',['facilities'])
+    const settings=rows.length?parsePayload(rows[0]):{from:'',to:'',fromFacilityId:'',toFacilityId:'',province:'',district:'',unit:''}
+    const key=type==='HEALTH_CENTRE'?'healthCentres':'receivingFacilities'
+    const list=Array.isArray(settings[key])?settings[key]:[]
+    if(list.some(item=>item?.name?.trim().toLowerCase()===name.toLowerCase()))return res.status(409).json({error:'A facility with this name is already registered for this type'})
+    const item={id:`${type==='HEALTH_CENTRE'?'HC':'DH'}-${randomBytes(5).toString('hex').toUpperCase()}`,name}
+    settings[key]=[...list,item]
+    if(type==='HEALTH_CENTRE'&&(!settings.from||!settings.fromFacilityId)){settings.from=name;settings.fromFacilityId=item.id}
+    if(type==='DISTRICT_HOSPITAL'&&(!settings.to||!settings.toFacilityId)){settings.to=name;settings.toFacilityId=item.id}
+    await db.saveSettings(settings)
+    await audit(db,req.session.user,'create','facility',item.id,{name,type})
+    res.status(201).json({facility:item,type})
+  }catch(error){databaseFailure('register facility',error,res,'Facility could not be registered')}
+})
+app.put('/api/facilities/registry/:id',allow('ADMIN'),async(req,res)=>{
+  const type=req.body?.type,name=typeof req.body?.name==='string'?req.body.name.trim():''
+  if(!['HEALTH_CENTRE','DISTRICT_HOSPITAL'].includes(type)||!name||name.length>255)return res.status(400).json({error:'Choose a facility type and enter a name up to 255 characters'})
+  try{
+    const db=await dbStore(),rows=await db.all('SELECT payload FROM workspace_settings WHERE setting_key=?',['facilities'])
+    if(!rows.length)return res.status(404).json({error:'Facility settings have not been configured'})
+    const settings=parsePayload(rows[0]),key=type==='HEALTH_CENTRE'?'healthCentres':'receivingFacilities',list=Array.isArray(settings[key])?[...settings[key]]:[]
+    const index=list.findIndex(item=>item?.id===req.params.id)
+    if(index<0)return res.status(404).json({error:'Facility not found'})
+    if(list.some(item=>item.id!==req.params.id&&item.name.trim().toLowerCase()===name.toLowerCase()))return res.status(409).json({error:'A facility with this name is already registered for this type'})
+    const previous=list[index].name;list[index]={...list[index],name};settings[key]=list
+    const defaultName=type==='HEALTH_CENTRE'?'from':'to',defaultId=type==='HEALTH_CENTRE'?'fromFacilityId':'toFacilityId'
+    if(settings[defaultId]===req.params.id)settings[defaultName]=name
+    await db.saveSettings(settings)
+    await audit(db,req.session.user,'update','facility',req.params.id,{type,previousName:previous,name})
+    res.json({ok:true,facility:list[index]})
+  }catch(error){databaseFailure('update facility',error,res,'Facility could not be updated')}
+})
+app.delete('/api/facilities/registry/:id',allow('ADMIN'),async(req,res)=>{
+  const type=req.body?.type
+  if(!['HEALTH_CENTRE','DISTRICT_HOSPITAL'].includes(type))return res.status(400).json({error:'Choose a valid facility type'})
+  try{
+    const db=await dbStore(),rows=await db.all('SELECT payload FROM workspace_settings WHERE setting_key=?',['facilities'])
+    if(!rows.length)return res.status(404).json({error:'Facility settings have not been configured'})
+    const settings=parsePayload(rows[0]),key=type==='HEALTH_CENTRE'?'healthCentres':'receivingFacilities',list=Array.isArray(settings[key])?[...settings[key]]:[],target=list.find(item=>item?.id===req.params.id)
+    if(!target)return res.status(404).json({error:'Facility not found'})
+    if(list.length<=1)return res.status(409).json({error:'At least one facility of this type must remain registered'})
+    const role=type,users=await db.allUsers()
+    if(users.some(user=>user.role===role&&user.facility_id===req.params.id))return res.status(409).json({error:'This facility is assigned to one or more user accounts. Reassign or remove those accounts first.'})
+    const referralRows=await db.all('SELECT id,from_facility_id,to_facility_id FROM referrals')
+    if(referralRows.some(referral=>type==='HEALTH_CENTRE'?referral.from_facility_id===req.params.id:referral.to_facility_id===req.params.id))return res.status(409).json({error:'This facility is referenced by transfer history and cannot be deleted.'})
+    const remaining=list.filter(item=>item.id!==req.params.id);settings[key]=remaining
+    const defaultName=type==='HEALTH_CENTRE'?'from':'to',defaultId=type==='HEALTH_CENTRE'?'fromFacilityId':'toFacilityId'
+    if(settings[defaultId]===req.params.id){settings[defaultId]=remaining[0].id;settings[defaultName]=remaining[0].name}
+    await db.saveSettings(settings)
+    await audit(db,req.session.user,'delete','facility',req.params.id,{type,name:target.name})
+    res.json({ok:true})
+  }catch(error){databaseFailure('delete facility',error,res,'Facility could not be deleted')}
+})
+app.post('/api/facilities/repair-ids',allow('ADMIN'),async(req,res)=>{
+  try{
+    const db=await dbStore(),rows=await db.all('SELECT payload FROM workspace_settings WHERE setting_key=?',['facilities'])
+    if(!rows.length)return res.status(404).json({error:'Facility settings have not been configured'})
+    const settings=parsePayload(rows[0]),users=await db.allUsers()
+    const remapped=[]
+    for(const [role,key,prefix,defaultName,defaultId] of [
+      ['HEALTH_CENTRE','healthCentres','HC','from','fromFacilityId'],
+      ['DISTRICT_HOSPITAL','receivingFacilities','DH','to','toFacilityId']
+    ]){
+      let entries=Array.isArray(settings[key])?[...settings[key]]:[]
+      const legacyId=settings[defaultId],legacyName=settings[defaultName]
+      if(legacyName&&legacyId&&!entries.some(item=>item?.id===legacyId))entries.unshift({id:legacyId,name:legacyName})
+      entries=entries.map(item=>{
+        if(!item?.name||!item?.id)return item
+        if(new RegExp(`^${prefix}-[A-F0-9]{10}$`).test(item.id))return item
+        const newId=`${prefix}-${randomBytes(5).toString('hex').toUpperCase()}`
+        remapped.push({role,oldId:item.id,newId,name:item.name})
+        return {...item,id:newId}
+      })
+      settings[key]=entries
+      const primary=entries.find(item=>item?.name===legacyName)||entries[0]
+      if(primary){settings[defaultName]=primary.name;settings[defaultId]=primary.id}
+    }
+    for(const change of remapped){
+      for(const account of users.filter(item=>item.role===change.role&&item.facility_id===change.oldId))await db.setUserFacility(account.id,change.newId)
+    }
+    await db.saveSettings(settings)
+    if(remapped.length)await audit(db,req.session.user,'repair','facility IDs','legacy',{updated:remapped.map(({role,oldId,newId,name})=>({role,oldId,newId,name})),accountAssignmentsUpdated:remapped.reduce((n,item)=>n+users.filter(u=>u.role===item.role&&u.facility_id===item.oldId).length,0)})
+    res.json({ok:true,updated:remapped.length,facilities:settings,changes:remapped.map(({role,oldId,newId,name})=>({role,oldId,newId,name}))})
+  }catch(error){databaseFailure('repair facility IDs',error,res,'Legacy facility IDs could not be updated')}
 })
 app.put('/api/facilities',allow('ADMIN'),async(req,res)=>{
   const s=req.body

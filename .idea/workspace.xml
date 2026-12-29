@@ -4,30 +4,7 @@
     <option name="autoReloadType" value="NONE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="84a89364-e71e-424a-8e6f-f2613c666493" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/.gitignore" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/.env.example" beforeDir="false" afterPath="$PROJECT_DIR$/backend/.env.example" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/backend/package.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/server/app.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/server/app.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/server/index.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/server/index.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/backend/server/store.js" beforeDir="false" afterPath="$PROJECT_DIR$/backend/server/store.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/database/002_referrals_mysql.sql" beforeDir="false" afterPath="$PROJECT_DIR$/database/002_referrals_mysql.sql" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/database/002_referrals_sqlite.sql" beforeDir="false" afterPath="$PROJECT_DIR$/database/002_referrals_sqlite.sql" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/database/003_patients_mysql.sql" beforeDir="false" afterPath="$PROJECT_DIR$/database/003_patients_mysql.sql" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/database/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/database/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/index.html" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/index.html" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/Home.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/Home.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/PatientDirectory.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/PatientDirectory.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/TransferDocument.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/TransferDocument.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/data.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/data.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/main.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/main.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/navigation.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/navigation.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/style.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/style.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/vite.config.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/vite.config.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/scripts/dev.mjs" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/dev.mjs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tests/api.test.js" beforeDir="false" afterPath="$PROJECT_DIR$/tests/api.test.js" afterDir="false" />
-    </list>
+    <list default="true" id="84a89364-e71e-424a-8e6f-f2613c666493" name="Changes" comment="" />
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
